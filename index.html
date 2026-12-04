@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NusaGo — Aplikasi Transportasi & Pengiriman Mandiri (Standalone Web App)</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS & JS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            nusa: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+            }
+          },
+          boxShadow: {
+            'card': '0 10px 30px rgba(15, 23, 42, 0.08)',
+            'cta': '0 12px 28px rgba(5, 150, 105, 0.24)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    button, input, select, label, a {
+      pointer-events: auto !important;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+    .leaflet-container {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .leaflet-pane, .leaflet-control-container {
+      z-index: 2;
+    }
+    .driver-live-gps-marker {
+      background: transparent;
+      border: none;
+    }
+    .pickup-pin-icon, .destination-pin-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      border: 3px solid #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .pickup-pin-icon { background: #059669; color: #ffffff; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.5); }
+    .destination-pin-icon { background: #e11d48; color: #ffffff; box-shadow: 0 4px 14px rgba(225, 29, 72, 0.5); }
+    @keyframes toastPop {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim {
+      animation: toastPop 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900">
+
+  <!-- TOP HEADER & SETTINGS MENU TRIGGER -->
+  <header class="sticky top-0 z-50 bg-slate-900 text-white border-b border-slate-800 shadow-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button
+          type="button"
+          onclick="openAppSettingsModal()"
+          class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 flex items-center justify-center shadow transition shrink-0 relative"
+          title="Pengaturan & Menu"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+          <span id="menu-alert-dot" class="hidden absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 border-2 border-slate-900"></span>
+        </button>
+
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-lg shrink-0">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-label="Logo NusaGo">
+            <path d="M5 18.5V5.5L19 18.5V5.5" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="19" cy="5.5" r="2.5" fill="#FBBF24"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-lg text-white">NusaGo Standalone</span>
+            <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full font-bold">HTTPS GPS Ready</span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate">
+            Ketuk ikon menu ⚙️ untuk beralih Penumpang, Driver, atau Admin
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          onclick="requestRealGPSManual()"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5 transition shadow"
+        >
+          <span id="global-gps-dot" class="w-2 h-2 rounded-full bg-amber-300 animate-pulse"></span>
+          <span id="global-gps-text">Aktifkan GPS</span>
+        </button>
+        <button
+          type="button"
+          onclick="resetWorkspaceState()"
+          class="hidden sm:flex px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300 border border-slate-700 transition"
+        >
+          Reset Data
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- APP SETTINGS & MENU MODAL -->
+  <div id="app-settings-modal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 text-slate-900">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">⚙️</div>
+          <h2 class="text-base font-extrabold text-slate-900">Navigasi Aplikasi NusaGo</h2>
+        </div>
+        <button type="button" onclick="closeAppSettingsModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-bold transition">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+          <div class="font-bold text-slate-800">Status GPS Perangkat</div>
+          <div class="text-slate-600">Koordinat: <span id="modal-gps-coord" class="font-mono text-emerald-700 font-bold">Menunggu Izin GPS...</span></div>
+          <div class="text-slate-600">Akurasi: <span id="modal-gps-accuracy" class="font-mono text-slate-800">-</span></div>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <button type="button" onclick="closeAppSettingsModal(); selectApp('passenger');" class="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-left flex items-center justify-between transition">
+            <span>📱 Buka APK Penumpang</span><span>→</span>
+          </button>
+          <button type="button" onclick="closeAppSettingsModal(); selectApp('driver');" class="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-left flex items-center justify-between transition">
+            <span>🏍️ Buka APK Driver (Real GPS Map)</span><span>→</span>
+          </button>
+          <button type="button" onclick="closeAppSettingsModal(); selectApp('admin');" class="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-left flex items-center justify-between transition">
+            <span>📊 Buka Panel Admin</span><span>→</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-root" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-3 sm:px-0 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- APP 1: NUSAGO PENUMPANG                                               -->
+  <!-- ===================================================================== -->
+  <section id="app-passenger" class="flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 py-4 sm:py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-7 xl:col-span-6 mx-auto w-full max-w-md bg-white rounded-[2rem] shadow-card border border-slate-200 overflow-hidden flex flex-col min-h-[740px]">
+        <div class="bg-gradient-to-r from-emerald-700 to-emerald-600 text-white px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-1.5"><span class="text-sm font-extrabold tracking-tight">NusaGo Penumpang</span></div>
+            <div class="text-[11px] text-emerald-100 truncate">Pesan Perjalanan &amp; Pengiriman Cepat</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="setPassengerView('map')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/15 hover:bg-white/25 transition">Peta</button>
+            <button type="button" onclick="setPassengerView('account')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/15 hover:bg-white/25 transition">Akun</button>
+          </div>
+        </div>
+
+        <div id="p-view-map" class="flex-1 flex flex-col">
+          <div class="relative h-[300px] sm:h-[320px] w-full bg-slate-200 shrink-0">
+            <div id="passenger-leaflet-map"></div>
+            <div class="absolute top-3 right-3 z-20 flex flex-col gap-1.5">
+              <button type="button" onclick="requestRealGPSManual()" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-md text-[10px] font-extrabold transition">Cari Lokasi Saya</button>
+              <button type="button" onclick="togglePassengerMapFullscreen('pickup')" class="px-2.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-slate-800 shadow-md border border-slate-200 text-[11px] font-bold transition">📍 Pilih Jemput</button>
+              <button type="button" onclick="togglePassengerMapFullscreen('destination')" class="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white shadow-md text-[11px] font-bold transition">🎯 Pilih Tujuan</button>
+            </div>
+
+            <div id="p-fullscreen-exit-bar" class="hidden absolute top-3 left-3 right-3 z-30 bg-slate-900/95 backdrop-blur text-white p-3 rounded-2xl shadow-2xl border border-slate-700 flex flex-col gap-2 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span id="p-fullscreen-mode-title" class="font-bold text-emerald-400 truncate">Pilih Titik di Peta</span>
+                <button type="button" onclick="exitPassengerMapFullscreen()" class="px-3 py-1 rounded-xl bg-rose-600 text-white font-extrabold transition">Selesai</button>
+              </div>
+              <input id="p-fullscreen-search-input" type="text" placeholder="Cari lokasi tujuan..." class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs" onkeydown="if(event.key === 'Enter') searchStreetInFullscreenMap()" />
+            </div>
+
+            <div class="absolute bottom-3 left-3 z-20 bg-slate-900/85 backdrop-blur text-white px-3 py-1.5 rounded-xl text-[11px] shadow max-w-[250px]">
+              <div id="p-gps-coord" class="font-mono font-semibold text-emerald-300 truncate">Menunggu GPS...</div>
+              <div id="p-gps-accuracy" class="text-[10px] text-slate-300 truncate">Akurasi: -</div>
+            </div>
+          </div>
+
+          <div class="flex-1 p-4 space-y-3.5 overflow-y-auto bg-slate-50/80">
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-2.5">
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-700 mb-1">Lokasi Penjemputan</label>
+                <input id="p-pickup-input" type="text" readonly class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-rose-600 mb-1">Tujuan Perjalanan</label>
+                <input id="p-dest-input" type="text" readonly onclick="togglePassengerMapFullscreen('destination')" placeholder="Ketuk untuk pilih tujuan..." class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 cursor-pointer" />
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-700">Pilih Layanan</span>
+                <span id="p-calc-distance" class="text-[11px] font-bold text-emerald-700">Rute: 0.0 km</span>
+              </div>
+              <div id="p-services-list" class="space-y-1.5"></div>
+            </div>
+
+            <button type="button" onclick="submitPassengerOrder()" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-cta flex items-center justify-between px-4 transition">
+              <span>Pesan Sekarang</span>
+              <span id="p-cta-fare" class="bg-white/20 px-2.5 py-1 rounded-lg">Rp 0</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="p-view-account" class="hidden flex-1 p-4 space-y-4 overflow-y-auto bg-slate-50">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <h3 class="text-sm font-extrabold text-slate-900">Verifikasi Akun Penumpang</h3>
+            <form onsubmit="handlePassengerSendOTP(event)" class="space-y-2.5 text-xs">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Nama Lengkap</label>
+                <input id="p-auth-name" type="text" required placeholder="Nama Anda" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Nomor HP (WhatsApp)</label>
+                <input id="p-auth-phone" type="tel" required placeholder="081234567890" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold">Minta Kode OTP via Admin</button>
+            </form>
+            <div id="p-otp-box" class="hidden p-3 rounded-xl bg-slate-900 text-white space-y-2 text-xs">
+              <div id="p-otp-code-hint" class="font-bold text-emerald-400"></div>
+              <div class="flex gap-2">
+                <input id="p-otp-input" type="text" maxlength="4" placeholder="Kode OTP" class="flex-1 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-center font-mono font-bold" />
+                <button type="button" onclick="confirmPassengerOTP()" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-extrabold">Verifikasi</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- APP 2: NUSAGO DRIVER (FULL-SCREEN REAL-TIME GPS MAP)                  -->
+  <!-- ===================================================================== -->
+  <section id="app-driver" class="hidden flex-1 w-full flex flex-col">
+    <div class="w-full flex-1 bg-white overflow-hidden flex flex-col relative min-h-[calc(100vh-61px)]">
+      <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white px-4 py-3 flex items-center justify-between z-50 shrink-0">
+        <div>
+          <div class="flex items-center gap-1.5"><span class="text-sm font-extrabold tracking-tight">NusaGo Driver (Real GPS)</span></div>
+          <div id="d-header-sub" class="text-[11px] text-slate-300 truncate">Mitra Driver</div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="setDriverView('dashboard')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/15 transition">Peta</button>
+          <button type="button" onclick="setDriverView('onboarding')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/15 transition">Pendaftaran</button>
+        </div>
+      </div>
+
+      <div id="d-view-dashboard" class="flex-1 absolute inset-x-0 bottom-0 top-[53px] w-full bg-slate-200 z-20">
+        <div id="driver-leaflet-map" class="absolute inset-0 w-full h-full"></div>
+
+        <div class="absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 max-w-2xl mx-auto pointer-events-none">
+          <div class="bg-slate-900/90 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-slate-700 text-xs pointer-events-auto">
+            <div class="flex items-center gap-1.5 font-extrabold text-emerald-400">
+              <span id="d-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="d-status-text">MENUNGGU GPS...</span>
+            </div>
+            <div id="d-gps-coord" class="text-[10px] font-mono text-slate-300 mt-0.5">Latitude, Longitude: ...</div>
+            <div id="d-gps-accuracy" class="text-[9px] font-mono text-slate-400 mt-0.5">Akurasi GPS: Memindai...</div>
+          </div>
+
+          <button
+            id="d-toggle-bid-btn"
+            type="button"
+            onclick="toggleDriverBidStatus()"
+            class="px-4 py-3 rounded-2xl bg-slate-700 text-white font-extrabold text-xs shadow-xl transition pointer-events-auto opacity-75"
+          >
+            OFFLINE (GPS Belum Siap)
+          </button>
+        </div>
+
+        <div class="absolute bottom-4 left-3 right-3 z-30 max-w-2xl mx-auto flex items-center justify-between gap-1.5 pointer-events-auto">
+          <button type="button" onclick="requestRealGPSManual()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg transition">
+            🛰️ Aktifkan / Refresh GPS
+          </button>
+          <button type="button" onclick="recenterDriverMap()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-emerald-400 text-xs font-extrabold shadow-lg border border-slate-700 transition">
+            🎯 Lokasi Saya
+          </button>
+        </div>
+      </div>
+
+      <div id="d-view-onboarding" class="hidden flex-1 p-5 overflow-y-auto space-y-4 bg-slate-50 z-30">
+        <div class="max-w-md mx-auto space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Pendaftaran &amp; Buat Akun Driver</h3>
+              <p class="text-[11px] text-slate-500">Masukkan Nomor HP &amp; Password untuk menghasilkan ID Login 12 digit.</p>
+            </div>
+            <button type="button" onclick="setDriverView('dashboard')" class="text-xs font-bold text-emerald-700">Lihat Peta</button>
+          </div>
+
+          <form onsubmit="submitDriverRegistrationAndId(event)" class="space-y-3.5 text-xs bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Nomor HP Aktif</label>
+              <input id="d-reg-phone" type="tel" required placeholder="Contoh: 081234567890" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Buat Password Baru</label>
+              <input id="d-reg-pass" type="password" required minlength="6" placeholder="Minimal 6 karakter" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50" />
+            </div>
+            <button type="submit" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-lg transition">
+              Simpan &amp; Hasilkan 12 Digit ID Driver
+            </button>
+          </form>
+
+          <div id="d-generated-id-box" class="hidden p-4 rounded-2xl bg-slate-900 text-white space-y-2.5 shadow-lg">
+            <div class="text-xs font-bold text-emerald-400">Akun Driver Berhasil Dibuat!</div>
+            <div id="d-id-display" class="font-mono text-lg font-extrabold tracking-wider bg-slate-800 p-3 rounded-xl text-center text-emerald-300 border border-slate-700"></div>
+            <button type="button" onclick="completeDriverLoginSession()" class="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs transition">
+              Masuk ke Peta Driver
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- APP 3: NUSAGO ADMIN                                                   -->
+  <!-- ===================================================================== -->
+  <section id="app-admin" class="hidden flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6 space-y-6">
+    <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex justify-between items-center">
+      <div>
+        <h1 class="text-lg font-extrabold text-slate-900">Panel Admin NusaGo</h1>
+        <p class="text-xs text-slate-500">Kelola verifikasi OTP WhatsApp, mitra driver &amp; pesanan.</p>
+      </div>
+      <button type="button" onclick="selectApp('passenger')" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Kembali ke Aplikasi</button>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+      <h2 class="text-base font-extrabold text-slate-900">Permintaan Kode OTP WhatsApp Pendaftar</h2>
+      <div id="adm-otp-requests-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <p class="text-xs text-slate-400">Belum ada permintaan OTP.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STANDALONE SCRIPT ENGINE WITH REAL-TIME GPS WATCH & ERROR RECOVERY     -->
+  <!-- ===================================================================== -->
+  <script>
+    const STORAGE_KEY = 'nusago_standalone_v1';
+    const DEFAULT_SERVICES = [
+      { id: 'motor', name: 'Motor', desc: 'Cepat & lincah di jalan raya', baseFare: 8800, perKm: 2500, minFare: 8800, commissionPct: 15, icon: '🏍️' },
+      { id: 'mobil', name: 'Mobil', desc: 'Nyaman ber-AC untuk rombongan', baseFare: 16000, perKm: 4500, minFare: 22000, commissionPct: 18, icon: '🚗' },
+      { id: 'barang', name: 'Pengiriman Barang', desc: 'Kirim paket aman terpantau', baseFare: 10000, perKm: 2800, minFare: 14000, commissionPct: 15, icon: '📦' },
+      { id: 'makanan', name: 'Pesan Makanan', desc: 'Antar kuliner favorit ke lokasi Anda', baseFare: 9000, perKm: 2600, minFare: 12000, commissionPct: 20, icon: '🍜' }
+    ];
+
+    function createInitialState() {
+      return {
+        selectedApp: 'driver',
+        passengerView: 'map',
+        driverView: 'dashboard',
+        gps: {
+          lat: null,
+          lng: null,
+          heading: 0,
+          accuracy: null,
+          acquired: false,
+          source: 'Menunggu Izin GPS Perangkat'
+        },
+        pickup: { address: 'Menunggu GPS Perangkat...', lat: 0, lng: 0 },
+        destination: { address: 'Pantai Kuta Bali', lat: -8.7184, lng: 115.1686 },
+        selectedServiceId: 'motor',
+        services: JSON.parse(JSON.stringify(DEFAULT_SERVICES)),
+        otpRequests: [],
+        orders: []
+      };
+    }
+
+    let appState = loadSharedState();
+    let passengerMap = null;
+    let driverMap = null;
+    let pPickupMarker = null;
+    let pDestMarker = null;
+    let dDriverMarker = null;
+    let isDriverOnBid = false; // Cannot be online until real GPS is successfully acquired
+    let gpsWatchId = null;
+    let hasCenteredDriverMapOnce = false;
+
+    function loadSharedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const init = createInitialState();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(init));
+          return init;
+        }
+        return JSON.parse(raw);
+      } catch (e) {
+        return createInitialState();
+      }
+    }
+
+    function writeSharedState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+    }
+
+    function resetWorkspaceState() {
+      localStorage.removeItem(STORAGE_KEY);
+      appState = createInitialState();
+      writeSharedState();
+      renderWorkspace();
+      requestRealGPSManual();
+      showToast('Data direset. Mengambil ulang GPS Android...', 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const styles = { success: 'bg-emerald-900 text-emerald-100', error: 'bg-rose-950 text-rose-100', warning: 'bg-amber-900 text-amber-100', info: 'bg-slate-900 text-white' };
+      const el = document.createElement('div');
+      el.className = `toast-anim px-4 py-3 rounded-2xl border shadow-lg text-xs font-semibold ${styles[type] || styles.info}`;
+      el.textContent = message;
+      root.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    // =====================================================================
+    // STRICT REAL-TIME GPS IMPLEMENTATION FOR CHROME ANDROID
+    // =====================================================================
+    function requestRealGPSManual() {
+      if (!('geolocation' in navigator)) {
+        showToast('⚠️ Geolocation API tidak didukung oleh browser ini.', 'error');
+        updateGpsStatusDisplay('error', 'Browser tidak mendukung GPS');
+        return;
+      }
+
+      showToast('🛰️ Meminta izin dan mendeteksi lokasi GPS Android...', 'info');
+      updateGpsStatusDisplay('scanning', 'Memindai satelit GPS...');
+
+      // 1. getCurrentPosition for immediate first lock
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          handleSuccessfulGPS(position);
+          showToast(`✅ GPS Berhasil Diperoleh! Akurasi: ±${Math.round(position.coords.accuracy)}m`, 'success');
+          startContinuousGPSWatch();
+        },
+        (error) => {
+          handleGPSError(error);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    function startContinuousGPSWatch() {
+      if (!('geolocation' in navigator)) return;
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+      }
+
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (position) => {
+          handleSuccessfulGPS(position);
+        },
+        (error) => {
+          console.warn('watchPosition warning:', error.code, error.message);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    function handleSuccessfulGPS(position) {
+      const { latitude, longitude, accuracy, heading } = position.coords;
+      if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
+
+      appState.gps.lat = latitude;
+      appState.gps.lng = longitude;
+      appState.gps.accuracy = Math.round(accuracy);
+      appState.gps.acquired = true;
+      appState.gps.source = 'GPS Asli Android (Google Chrome HTTPS)';
+      if (typeof heading === 'number' && !Number.isNaN(heading)) {
+        appState.gps.heading = Math.round(heading);
+      }
+
+      if (!appState.pickup.lat || appState.pickup.lat === 0) {
+        appState.pickup = {
+          address: `Lokasi GPS Aktual (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`,
+          lat: latitude,
+          lng: longitude
+        };
+      }
+
+      writeSharedState();
+      updateGpsStatusDisplay('active', `${latitude.toFixed(6)}, ${longitude.toFixed(6)} (±${Math.round(accuracy)}m)`);
+
+      // Update map markers
+      if (driverMap && dDriverMarker) {
+        dDriverMarker.setLatLng([latitude, longitude]);
+        if (!hasCenteredDriverMapOnce) {
+          driverMap.setView([latitude, longitude], 17);
+          hasCenteredDriverMapOnce = true;
+        }
+      }
+      if (passengerMap && pPickupMarker) {
+        pPickupMarker.setLatLng([latitude, longitude]);
+      }
+    }
+
+    function handleGPSError(error) {
+      let msg = 'Gagal mendapatkan GPS.';
+      if (error.code === 1) {
+        msg = '⚠️ Izin lokasi ditolak! Harap berikan izin akses lokasi di setelan Chrome Android.';
+      } else if (error.code === 2) {
+        msg = '⚠️ GPS / Layanan Lokasi HP mati! Harap aktifkan GPS di bilah atas HP Anda.';
+      } else if (error.code === 3) {
+        msg = '⚠️ Waktu permintaan GPS habis (timeout). Coba di luar ruangan.';
+      }
+      showToast(msg, 'error');
+      updateGpsStatusDisplay('error', msg);
+    }
+
+    function updateGpsStatusDisplay(status, text) {
+      const globalDot = document.getElementById('global-gps-dot');
+      const globalText = document.getElementById('global-gps-text');
+      const dStatusDot = document.getElementById('d-status-dot');
+      const dStatusText = document.getElementById('d-status-text');
+      const dGpsCoord = document.getElementById('d-gps-coord');
+      const dGpsAcc = document.getElementById('d-gps-accuracy');
+      const modalCoord = document.getElementById('modal-gps-coord');
+      const modalAcc = document.getElementById('modal-gps-accuracy');
+      const pGpsCoord = document.getElementById('p-gps-coord');
+      const pGpsAcc = document.getElementById('p-gps-accuracy');
+
+      if (status === 'active') {
+        if (globalDot) globalDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        if (globalText) globalText.textContent = `GPS Akurat (±${appState.gps.accuracy}m)`;
+        if (dStatusDot) dStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+        if (dStatusText) {
+          dStatusText.textContent = isDriverOnBid ? 'DRIVER ONLINE' : 'GPS SIAP (OFFLINE)';
+          dStatusText.className = isDriverOnBid ? 'text-emerald-400' : 'text-slate-300';
+        }
+        if (dGpsCoord) dGpsCoord.textContent = `${appState.gps.lat.toFixed(6)}, ${appState.gps.lng.toFixed(6)}`;
+        if (dGpsAcc) dGpsAcc.textContent = `Akurasi: ±${appState.gps.accuracy} meter (Real)`;
+        if (modalCoord) modalCoord.textContent = `${appState.gps.lat.toFixed(5)}, ${appState.gps.lng.toFixed(5)}`;
+        if (modalAcc) modalAcc.textContent = `±${appState.gps.accuracy} meter`;
+        if (pGpsCoord) pGpsCoord.textContent = `${appState.gps.lat.toFixed(5)}, ${appState.gps.lng.toFixed(5)}`;
+        if (pGpsAcc) pGpsAcc.textContent = `Akurasi: ±${appState.gps.accuracy}m`;
+
+        // Enable driver bid toggle once GPS is acquired
+        const bidBtn = document.getElementById('d-toggle-bid-btn');
+        if (bidBtn && !isDriverOnBid) {
+          bidBtn.textContent = 'ON BID';
+          bidBtn.className = 'px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xl transition';
+        }
+      } else {
+        if (globalDot) globalDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        if (globalText) globalText.textContent = 'Aktifkan GPS';
+        if (dStatusDot) dStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        if (dStatusText) dStatusText.textContent = 'MENUNGGU GPS...';
+        if (dGpsCoord) dGpsCoord.textContent = text;
+        if (dGpsAcc) dGpsAcc.textContent = 'Harap aktifkan izin lokasi';
+        if (modalCoord) modalCoord.textContent = text;
+      }
+    }
+
+    // =====================================================================
+    // MAPS & NAVIGATION INITIALIZATION
+    // =====================================================================
+    function initMaps() {
+      if (typeof L === 'undefined') return;
+      const defLat = -8.72; const defLng = 115.17;
+
+      if (!passengerMap) {
+        passengerMap = L.map('passenger-leaflet-map', { center: [defLat, defLng], zoom: 15, zoomControl: false });
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(passengerMap);
+      }
+
+      initDriverMap();
+      requestRealGPSManual();
+    }
+
+    function initDriverMap() {
+      if (typeof L === 'undefined') return;
+      const dMapEl = document.getElementById('driver-leaflet-map');
+      if (!dMapEl) return;
+
+      const lat = appState.gps.lat !== null ? appState.gps.lat : -8.72;
+      const lng = appState.gps.lng !== null ? appState.gps.lng : 115.17;
+
+      if (!driverMap) {
+        driverMap = L.map('driver-leaflet-map', { center: [lat, lng], zoom: 17, zoomControl: false });
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(driverMap);
+
+        const liveGpsIcon = L.divIcon({
+          className: 'driver-live-gps-marker',
+          html: '<div style="position:relative; width:44px; height:44px; display:flex; align-items:center; justify-content:center;"><div style="position:absolute; inset:0; background:#10b981; border-radius:9999px; opacity:0.35; animation: ping 1.5s infinite;"></div><div style="width:38px;height:38px;background:#059669;color:#fff;border-radius:9999px;border:3px solid #fff;box-shadow:0 4px 14px rgba(5,150,105,0.7);display:flex;align-items:center;justify-content:center;font-size:18px;z-index:2;">📍</div></div>',
+          iconSize: [44, 44],
+          iconAnchor: [22, 22]
+        });
+
+        dDriverMarker = L.marker([lat, lng], { icon: liveGpsIcon }).addTo(driverMap);
+      }
+
+      setTimeout(() => {
+        if (driverMap) driverMap.invalidateSize(true);
+      }, 100);
+    }
+
+    function recenterDriverMap() {
+      if (!appState.gps.acquired || appState.gps.lat === null) {
+        requestRealGPSManual();
+        return;
+      }
+      if (driverMap && dDriverMarker) {
+        driverMap.setView([appState.gps.lat, appState.gps.lng], 18, { animate: true });
+        dDriverMarker.setLatLng([appState.gps.lat, appState.gps.lng]);
+        showToast('Peta dipusatkan ke posisi GPS Android Anda.', 'success');
+      }
+    }
+
+    // =====================================================================
+    // UI CONTROLS & WORKSPACE SWITCHING
+    // =====================================================================
+    function openAppSettingsModal() {
+      document.getElementById('app-settings-modal').classList.remove('hidden');
+    }
+    function closeAppSettingsModal() {
+      document.getElementById('app-settings-modal').classList.add('hidden');
+    }
+    function selectApp(appKey) {
+      appState.selectedApp = appKey;
+      if (appKey === 'driver') appState.driverView = 'dashboard';
+      writeSharedState();
+      renderWorkspace();
+    }
+    function setPassengerView(v) {
+      document.getElementById('p-view-map').classList.toggle('hidden', v !== 'map');
+      document.getElementById('p-view-account').classList.toggle('hidden', v !== 'account');
+      if (v === 'map' && passengerMap) setTimeout(() => passengerMap.invalidateSize(), 50);
+    }
+    function setDriverView(v) {
+      appState.driverView = v;
+      writeSharedState();
+      document.getElementById('d-view-dashboard').classList.toggle('hidden', v !== 'dashboard');
+      document.getElementById('d-view-onboarding').classList.toggle('hidden', v !== 'onboarding');
+      if (v === 'dashboard' && driverMap) setTimeout(() => driverMap.invalidateSize(), 50);
+    }
+
+    function toggleDriverBidStatus() {
+      if (!appState.gps.acquired) {
+        showToast('⚠️ Tidak dapat mengaktifkan ONLINE sebelum GPS Android berhasil diperoleh!', 'error');
+        requestRealGPSManual();
+        return;
+      }
+      isDriverOnBid = !isDriverOnBid;
+      const btn = document.getElementById('d-toggle-bid-btn');
+      const txt = document.getElementById('d-status-text');
+      if (btn) {
+        btn.textContent = isDriverOnBid ? 'ON BID' : 'OFFLINE';
+        btn.className = isDriverOnBid
+          ? 'px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xl transition'
+          : 'px-4 py-3 rounded-2xl bg-slate-700 hover:bg-slate-600 text-white font-extrabold text-xs shadow-xl transition';
+      }
+      if (txt) {
+        txt.textContent = isDriverOnBid ? 'DRIVER ONLINE' : 'DRIVER OFFLINE';
+        txt.className = isDriverOnBid ? 'text-emerald-400' : 'text-slate-300';
+      }
+      showToast(isDriverOnBid ? 'Driver ONLINE — Siap menerima order!' : 'Driver OFFLINE', isDriverOnBid ? 'success' : 'info');
+    }
+
+    function submitDriverRegistrationAndId(e) {
+      e.preventDefault();
+      const phone = document.getElementById('d-reg-phone').value;
+      const randomId = '888' + Math.floor(100000000 + Math.random() * 900000000);
+      document.getElementById('d-id-display').textContent = randomId;
+      document.getElementById('d-generated-id-box').classList.remove('hidden');
+      showToast(`ID Driver 12 digit berhasil dihasilkan: ${randomId}`, 'success');
+    }
+
+    function completeDriverLoginSession() {
+      setDriverView('dashboard');
+      showToast('Login Driver berhasil!', 'success');
+    }
+
+    function renderWorkspace() {
+      ['passenger', 'driver', 'admin'].forEach(k => {
+        const el = document.getElementById(`app-${k}`);
+        if (el) el.classList.toggle('hidden', appState.selectedApp !== k);
+      });
+      if (appState.selectedApp === 'driver' && driverMap) {
+        setTimeout(() => driverMap.invalidateSize(true), 60);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initMaps();
+      renderWorkspace();
+    });
+  </script>
+</body>
+</html>
